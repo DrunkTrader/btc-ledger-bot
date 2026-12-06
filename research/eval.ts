@@ -59,7 +59,8 @@ const summary = (xs: typeof rs) => {
   const mean = v.reduce((a, b) => a + b, 0) / v.length;
   const se = Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / (v.length - 1) / v.length);
   const avg = (f: (r: (typeof rs)[0]) => number) => (xs.reduce((a, r) => a + f(r), 0) / xs.length).toFixed(2);
-  return `n ${v.length}  mean ${mean.toFixed(5)} ±${se.toFixed(5)}  median ${v[v.length >> 1].toFixed(5)}  p10 ${v[Math.floor(v.length / 10)].toFixed(5)}  min ${v[0].toFixed(5)}  >1: ${v.filter((x) => x > 1).length}  traded: ${xs.filter((r) => r.trades > 0).length}  trades ${avg((r) => r.trades)}  dd ${avg((r) => r.dd)}%`;
+  const pct = (q: number) => v[Math.min(v.length - 1, Math.floor(v.length * q))].toFixed(5);
+  return `n ${v.length}  mean ${mean.toFixed(5)} ±${se.toFixed(5)}  median ${pct(0.5)}  p10 ${pct(0.1)}  p90 ${pct(0.9)}  min ${v[0].toFixed(5)}  max ${v.at(-1)!.toFixed(5)}  >1: ${v.filter((x) => x > 1).length}  >=1.01: ${v.filter((x) => x >= 1.01).length}  >=1.02: ${v.filter((x) => x >= 1.02).length}  traded: ${xs.filter((r) => r.trades > 0).length}  trades ${avg((r) => r.trades)}  dd ${avg((r) => r.dd)}%`;
 };
 const half = rs.length >> 1;
 console.log(`history   ${summary(rs)}`);
