@@ -4,7 +4,7 @@ The bot holds BTC until one asset is clearly running ahead of the others against
 
 - **Z-momentum.** For each asset (ETH, SOL, RAY) it divides the last hour's (4 candles) BTC-quoted log return by the 15-minute volatility over the last day, scaled to one hour.
 - **Cross-sectional.** It only buys the asset whose z is the highest of the three, and only when that z is 3 or more.
-- **Minimax gate.** It buys only if the worst case still beats the 0.6% round-trip fee. The worst case is the expected gain over the next 12 hours (0.3 × z × σ × √H), minus 0.5 σ√H for uncertainty. With these settings the z ≥ 3 entry rule is the tighter of the two gates.
+- **Minimax gate.** It buys only if the worst case still beats the 0.6% round-trip fee. The worst case is the expected gain over the next 12 hours (0.3 × z × σ × √H), minus 0.5 σ√H for uncertainty. The gate binds: with it off the mean falls to 0.98016 and the best window to 1.095. It mostly blocks entries late in the window, when H is short. BETA = 0.3 assumes momentum continues, which the measured return autocorrelation (within ±0.1) does not support.
 - **Shock exit.** It sells 100% when the held asset's latest candle falls 4 or more sds, or when its z drops to 0 or below. It holds at most one asset.
 - If nothing has traded by step 280 of 288, it makes the minimum round trip: 20% into ETH, sold on the next candle. An entry with no trade ranks below every entry that traded.
 - An order that fails to fill (the asset has no candle at the next step) leaves the state unchanged.
