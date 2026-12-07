@@ -21,6 +21,9 @@ const STEPS = 288;
 type Row = { t: number; o: string; h: string; l: string; c: string };
 const parse = (text: string): Row[] => text.split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
+// Rejected orders by reason, over every window scored: the bot's books disagreeing with the ledger shows up here.
+const rejected: Record<string, number> = {};
+
 function score(series: Record<string, Row[]>, start_ms: number) {
   const window = { start_ms, end_ms: start_ms + STEPS * STEP_MS, steps: STEPS };
   const inWin = (r: Row) => r.t > window.start_ms && r.t <= window.end_ms;
@@ -32,8 +35,9 @@ function score(series: Record<string, Row[]>, start_ms: number) {
   if (run.status !== 0) throw new Error(`bot exited ${run.status}: ${run.stderr.slice(0, 500)}`);
   const answers = run.stdout.split('\n');
   let i = 0;
-  const { score: s } = runLedger(UNIVERSE, steps, () => answers[i++]);
+  const { engine, score: s } = runLedger(UNIVERSE, steps, () => answers[i++]);
   if (i !== steps.flat().length) throw new Error(`answered ${i} of ${steps.flat().length}`);
+  for (const e of engine.log) if (e.kind === 'rejected') rejected[e.reason] = (rejected[e.reason] ?? 0) + 1;
   return { score: s.score as bigint, dd: Number(s.drawdown_ppm) / 1e4, trades: s.trades as number };
 }
 
@@ -66,3 +70,4 @@ const half = rs.length >> 1;
 console.log(`history   ${summary(rs)}`);
 console.log(`  1st half ${summary(rs.slice(0, half))}`);
 console.log(`  2nd half ${summary(rs.slice(half))}`);
+console.log(`rejected  ${JSON.stringify(rejected)}`);
