@@ -1,24 +1,25 @@
-# Strategy: a fixed step schedule with an exact integer mirror of the ledger
+# Strategy: one all-in bet on RAY against BTC, held to the end
 
-The bot does not read prices to choose what to hold. It follows a fixed list of legs by step number (`LEGS` in main.ts), each naming ETH, SOL, RAY or cash, in force until the next leg starts. The schedule was chosen by looking at the practice window (2026-12-01 to 2026-12-04), so it is fitted to those three days. On any other window it is a fixed sequence of about 25 round trips, about 50 trades, whatever the prices do.
+The bot buys RAY with 100% of its BTC on RAY's second candle of the window and holds it to the end; the replay sells it at the last close. If RAY has not filled by step 200 (no candle at the next step), it buys ETH instead, so the entry always makes its one required trade.
 
-- **Entering a leg:** buy the leg's asset with 100% of holdings. Step 147 buys 80% and step 148 tops up with the BTC left over.
-- **Leaving a leg:** sell 100% when the leg ends. A position that falls 4% below its peak close is also sold, and that leg is blocked for the asset.
-- **Rotation:** when another asset's sell from the step before has filled at the exchange but its fill price is not yet visible, the buy is sized once the books are exact. It asks for 100% only when nothing but BTC is held, otherwise 99%.
-- **Exact books:** every amount is a BigInt with the exchange's floor rules (spend, fee, quantity and proceeds), so the bot's balance equals the ledger's to the pBTC and no buy is rejected for being 1 pBTC short. A residue worth 0 pBTC for 120 steps is sold.
-- **After step 287:** it only holds.
+## Why a bet
+
+Prizes go to the top 3 of several thousand entries on one unseen 3-day window. The research in `reports/` (not committed) and the backtests below found no 15-minute to 1-day rule that beats the 0.3% fee per trade on average. Contest theory says that when only a small share of entrants win, the entry should maximise variance with a single position held long enough to pay one fee, not trade often. RAY is the most volatile of the three alts against BTC, so it gives the widest spread of outcomes.
+
+Entering on the second candle, not the first, gives the bet its own entry price, so its score does not tie (and lose the tie on receipt time) with all-in-RAY entries that bought on the first candle.
 
 ## Backtest
 
-`research/eval.ts` scores the bot with the kit's own replay on the practice window and on 120 separate 3-day windows of public history. It also counts the orders the ledger rejects: zero over all 121 windows.
+`research/eval.ts` scores a bot with the kit's own replay on the practice window and on 120 separate 3-day windows of public 15-minute history (Dec 2025 to Dec 2026). The ledger rejected none of its orders.
 
-| Bot | Practice | Average over 120 windows | Worst / best | Windows at 1.02 or more |
-| --- | --- | --- | --- | --- |
-| **This bot: fixed schedule** | **1.42953** | **0.75425 ±0.00732** | 0.467 / 1.086 | 2 |
-| v2: cross-sectional z-momentum with shock exit | 0.97722 | 0.98463 ±0.00266 | 0.822 / 1.140 | 3 |
-| One-day snap-back bet | 1.06142 | 0.97804 ±0.00299 | 0.790 / 1.095 | 3 |
+| Bot | Practice | Average over 120 windows | Worst / best | Windows at 1.02 or more | Typical drawdown |
+| --- | --- | --- | --- | --- | --- |
+| **This bot: hold RAY** | **1.04206** | **0.93416 ±0.00740** | 0.663 / 1.152 | **11** | 6.9% |
+| Fixed schedule fitted to the practice window (previous entry) | 1.42953 | 0.75425 ±0.00732 | 0.467 / 1.086 | 2 | 14.0% |
+| v2: z-momentum with shock exit | 0.97722 | 0.98463 ±0.00266 | 0.822 / 1.140 | 3 | 1.2% |
+| Minimum single trade | 0.99784 | 0.99757 ±0.00004 | 0.996 / 0.999 | 0 | 0.1% |
 
-The practice score comes from the schedule fitting those days. The 120 other windows show what to expect on an unseen window: an average loss of about 25%, mostly fees.
+It loses about 7% on an average window. That is the price of the 11-in-120 chance of finishing at 1.02 BTC or more.
 
 ## Earlier research
 

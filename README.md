@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/DrunkTrader/btc-ledger-bot/rank.svg)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
 [![reward](https://make.fun/badge/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/DrunkTrader/btc-ledger-bot/reward.svg)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4?utm_source=github&utm_medium=readme&utm_campaign=u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
 
-A fixed-schedule bot: it follows a step-by-step list of ETH, SOL, RAY and cash legs fitted to the practice window, and keeps an exact BigInt mirror of the ledger so no order is ever rejected. On other windows it loses about 25% on average (see [STRATEGY.md](STRATEGY.md) and research/).
+A high-variance bot: it puts all its BTC into RAY on its second candle and holds to the end, the single bet with the most chances of a top finish in backtests (11 of 120 past windows at 1.02 BTC or more), at an average cost of about 7%. See [STRATEGY.md](STRATEGY.md).
 
 ## Run it
 
