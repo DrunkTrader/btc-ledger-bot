@@ -1,12 +1,13 @@
-# Strategy: one all-in bet on a one-day snap-back against BTC
+# Strategy: cross-sectional z-momentum with a minimax fee gate and a shock exit
 
-The bot holds BTC until one asset has fallen unusually far against BTC over the last day. Then it puts everything on that asset and rides it to the end of the window.
+The bot holds BTC until one asset is clearly running ahead of the others against BTC. Then it puts everything on that asset and gets out as soon as the run stalls or crashes.
 
-- For each asset (ETH, SOL, RAY) it keeps 2 days + 1 candle of BTC-quoted closes.
-- Once it has 2 days of history, it compares the latest one-day log return with the one-day returns of the day before. When the latest is 2 or more standard deviations below their mean, it buys with 100% of holdings.
-- The position is held to the end (the replay sells it at the last close). It never holds more than one asset.
-- If nothing has traded by step 280 of 288, it makes the minimum round trip instead: 20% into ETH, sold on the next candle. An entry with no trade ranks below every entry that traded.
-- An order that fails to fill (the asset has no candle at the next step) leaves the state unchanged, so the fallback is placed again on the next ETH candle.
+- **Z-momentum.** For each asset (ETH, SOL, RAY) it divides the last hour's (4 candles) BTC-quoted log return by the 15-minute volatility over the last day, scaled to one hour.
+- **Cross-sectional.** It only buys the asset whose z is the highest of the three, and only when that z is 3 or more.
+- **Minimax gate.** It buys only if the worst case still beats the 0.6% round-trip fee. The worst case is the expected gain over the next 12 hours (0.3 × z × σ × √H), minus 0.5 σ√H for uncertainty. With these settings the z ≥ 3 entry rule is the tighter of the two gates.
+- **Shock exit.** It sells 100% when the held asset's latest candle falls 4 or more sds, or when its z drops to 0 or below. It holds at most one asset.
+- If nothing has traded by step 280 of 288, it makes the minimum round trip: 20% into ETH, sold on the next candle. An entry with no trade ranks below every entry that traded.
+- An order that fails to fill (the asset has no candle at the next step) leaves the state unchanged.
 
 ## Why a bet and not an edge
 
@@ -23,7 +24,10 @@ This is a deliberate high-variance entry. Prizes go to the top 3 of several thou
 | Buy after a 2-sd 1-day rise | 0.99191 | 10 | 1.02155 |
 | Buy after a 2-sd 1-day drop | 0.99170 | 13 | 1.02859 |
 | Cheapest required trade: one 20% ETH round trip | 0.99757 ±0.00004 | 0 | 0.99784 |
-| **This bot: 100% after a 2-sd 1-day drop, with the fallback** | **0.97804 ±0.00299** (worst 0.790, best 1.095, 3 windows at 1.02 or more) | 14 | 1.06142 |
+| Previous entry: 100% after a 2-sd 1-day drop, held to the end | 0.97804 ±0.00299 (worst 0.790, best 1.095, 3 windows at 1.02 or more, all in the 2nd half) | 14 | 1.06142 |
+| Same z-momentum without the exits (held to the end) | 0.97188 ±0.00406 | 11 | 1.04731 |
+| z-momentum, entry z 2.5 / 3.5 (stability check) | 0.97887 / 0.98896 | 6 / 4 | 0.99423 / 0.97374 |
+| **This bot: z-momentum, entry z ≥ 3, shock and fade exits** | **0.98463 ±0.00266** (worst 0.822, best 1.140, 3 windows at 1.02 or more, 2 in the 1st half and 1 in the 2nd) | 5 | 0.97722 |
 
 None of the signal rules beat the 0.6% round-trip fee on average out of sample. The alt/BTC ratios barely trend or snap back at any horizon tested (the autocorrelation of their returns stays within ±0.1). On the practice days, public history and make.fun's DEX recordings agree closely, so the history is a fair stand-in. All three alts rose 7–9% against BTC during the practice window, which is why long bets score well there.
 

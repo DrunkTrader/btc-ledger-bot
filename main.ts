@@ -1,34 +1,28 @@
-// BTC Ledger bot: one all-in bet on a one-day snap-back against BTC, otherwise the cheapest required round trip.
-// Reads one candle (quoted in BTC) per line on stdin, answers one decision per line on stdout.
-// Decides only from candles already seen. See STRATEGY.md for why and research/ for the backtests.
+// BTC Ledger v2: cross-sectional z-momentum entry, minimax (worst-case) fee gate, shock exit, min-trade fallback.
+// Reads one candle (quoted in BTC) per line on stdin, answers one decision per line; decides only from candles already seen.
 import { createInterface } from 'node:readline';
 
-const STEP_MS = 15 * 60_000;
-const DAY = 96;             // 15-minute candles in a day
-const ENTRY_Z = -2;         // buy when the last day's return vs BTC is this many sds below the past day's daily returns
-const FALLBACK_STEP = 280;  // nothing traded by this step of 288: make the minimum round trip so the entry counts
-const FALLBACK_ASSET = 'ETH';
-const HOLD = '{"action":"hold"}';
-const BUY_ALL = '{"action":"buy","pct":100}';
-const BUY_MIN = '{"action":"buy","pct":20}';
-const SELL_ALL = '{"action":"sell","pct":100}';
+const P = { K: 4, W: 96, BETA: 0.3, KAPPA: 0.5, HMAX: 48, ENTRY_Z: 3, EXIT_Z: 0, SHOCK: 4, SIZE: 100 };
+const STEP_MS = 15 * 60_000, STEPS = 288, FEE = 0.003, FALLBACK_STEP = 280, FALLBACK_ASSET = 'ETH';
+const HOLD = '{"action":"hold"}', SELL_ALL = '{"action":"sell","pct":100}';
+const buy = (pct: number) => `{"action":"buy","pct":${pct}}`;
 
 type Kind = 'bet' | 'min';
-const closes = new Map<string, number[]>(); // log closes, newest last, at most 2 days + 1
-let step = 0;
-let lastT = -1;
+const closes = new Map<string, number[]>();
+const zNow = new Map<string, number>();
+let step = 0, lastT = -1, traded = false, done = false;
 let pending: { side: 'buy' | 'sell'; kind: Kind; asset: string; t: number } | null = null;
 let holding: { kind: Kind; asset: string } | null = null;
-let traded = false;
-let done = false;
 
-// z of the latest one-day log return against the one-day returns of the day before it.
-function dayZ(xs: number[]): number {
-  const rets: number[] = [];
-  for (let i = DAY; i < xs.length - 1; i++) rets.push(xs[i] - xs[i - DAY]);
-  const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
-  const sd = Math.sqrt(rets.reduce((a, b) => a + (b - mean) ** 2, 0) / rets.length);
-  return sd > 0 ? (xs[xs.length - 1] - xs[xs.length - 1 - DAY] - mean) / sd : 0;
+// z-momentum: K-step log return in units of the 1-step sd over the last W steps, plus that sd and the last step's z.
+function zMom(xs: number[]): { z: number; sd: number; last: number } | null {
+  if (xs.length < P.W + P.K + 1) return null;
+  const r: number[] = [];
+  for (let i = xs.length - P.W; i < xs.length; i++) r.push(xs[i] - xs[i - 1]);
+  const m = r.reduce((a, b) => a + b, 0) / r.length;
+  const sd = Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / r.length);
+  if (!(sd > 0)) return null;
+  return { z: (xs.at(-1)! - xs.at(-1 - P.K)!) / (sd * Math.sqrt(P.K)), sd, last: r.at(-1)! / sd };
 }
 
 function decide(line: string): string {
@@ -42,36 +36,37 @@ function decide(line: string): string {
   let xs = closes.get(asset);
   if (!xs) closes.set(asset, xs = []);
   xs.push(Math.log(close));
-  if (xs.length > 2 * DAY + 1) xs.shift();
+  if (xs.length > P.W + P.K + 1) xs.shift();
+  const s = zMom(xs);
+  if (s) zNow.set(asset, s.z); else zNow.delete(asset);
 
-  // An order fills at the open of its asset's next step only when that asset has a candle then.
   if (pending?.asset === asset) {
     if (c.t === pending.t + STEP_MS) {
       traded = true;
-      if (pending.side === 'buy') holding = { kind: pending.kind, asset };
-      else { holding = null; done = true; }
+      holding = pending.side === 'buy' ? { kind: pending.kind, asset } : null;
+      if (pending.kind === 'min' && pending.side === 'sell') done = true;
     }
     pending = null;
   }
   if (pending || done) return HOLD;
+  const left = STEPS - step;
 
   if (holding) {
-    // The bet rides to the end (the replay sells it at the last close); the minimum trip sells on the next candle.
-    if (holding.kind === 'min' && holding.asset === asset) {
-      pending = { side: 'sell', kind: 'min', asset, t: c.t };
-      return SELL_ALL;
-    }
+    if (holding.asset !== asset) return HOLD;
+    // Shock exit on a one-candle crash; momentum exit when the lead fades; the min trip sells at once.
+    const exit = holding.kind === 'min' || !s || s.last <= -P.SHOCK || s.z <= P.EXIT_Z;
+    if (exit && left > 1) { pending = { side: 'sell', kind: holding.kind, asset, t: c.t }; return SELL_ALL; }
     return HOLD;
   }
 
-  if (xs.length === 2 * DAY + 1 && dayZ(xs) <= ENTRY_Z) {
-    pending = { side: 'buy', kind: 'bet', asset, t: c.t };
-    return BUY_ALL;
+  if (s && left > 2 && s.z >= P.ENTRY_Z) {
+    const lead = [...zNow].every(([a, z]) => a === asset || s.z > z); // cross-sectional leader
+    // Minimax gate: worst-case log gain (edge - KAPPA sd) over horizon H must beat the round-trip fee.
+    const H = Math.min(P.HMAX, left - 1);
+    const worst = (P.BETA * s.z - P.KAPPA) * s.sd * Math.sqrt(H);
+    if (lead && worst > 2 * FEE) { pending = { side: 'buy', kind: 'bet', asset, t: c.t }; return buy(P.SIZE); }
   }
-  if (!traded && step >= FALLBACK_STEP && asset === FALLBACK_ASSET) {
-    pending = { side: 'buy', kind: 'min', asset, t: c.t };
-    return BUY_MIN;
-  }
+  if (!traded && step >= FALLBACK_STEP && asset === FALLBACK_ASSET) { pending = { side: 'buy', kind: 'min', asset, t: c.t }; return buy(20); }
   return HOLD;
 }
 
